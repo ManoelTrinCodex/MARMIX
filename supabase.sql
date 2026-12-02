@@ -1,7 +1,7 @@
 -- ============================================================================
 -- TRIN-AGENT - SCHEMA COMPLETO DO BANCO DE DADOS
 -- ============================================================================
--- Este arquivo unifica supabase.sql (base) + supabase_complementar.sql (complementar)
+-- Este arquivo unifica o schema base + complementar em um único arquivo
 -- Ordem de execução: execute este arquivo único do início ao fim
 -- ============================================================================
 
@@ -33,15 +33,11 @@ drop policy if exists trin_agent_customer_avatars_admin_delete on storage.object
 
 drop table if exists public.order_items;
 drop table if exists public.orders;
-drop table if exists public.agent_prompt_templates;
-drop table if exists public.agent_business_hour_exceptions;
-drop table if exists public.agent_business_hours;
-drop table if exists public.agent_settings;
+drop table if exists public.business_hours;
 drop table if exists public.customer_addresses;
 drop table if exists public.customers;
-drop table if exists public.product_variants;
-drop table if exists public.products;
-drop table if exists public.product_categories;
+drop table if exists public.marmitex_items;
+drop table if exists public.categories;
 drop table if exists public.company_profiles;
 
 drop function if exists public.agent_is_workspace_admin();
@@ -503,12 +499,12 @@ comment on column public.company_profiles.updated_at is
   'Data e hora da última alteração do perfil da empresa.';
 
 -- ============================================================================
--- 10. CATEGORIAS, PRODUTOS E VARIAÇÕES - COMPLEMENTAR
--- Produtos representam itens vendáveis variados. Variações são opcionais e
--- podem guardar opções com preço, unidade ou estoque diferentes.
+-- 10. CATEGORIAS E ITENS DO CARDÁPIO MARMITEX - COMPLEMENTAR
+-- Categorias servem para organizar o cardápio marmitex e futuros produtos.
+-- Itens do cardápio são simplificados: sem preço, SKU, estoque ou unidade.
 -- ============================================================================
 
-create table if not exists public.product_categories (
+create table if not exists public.categories (
   id uuid primary key default gen_random_uuid(),
   admin_id uuid not null
     references public.profiles (id) on delete cascade,
@@ -518,155 +514,75 @@ create table if not exists public.product_categories (
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint product_categories_admin_id_id_key unique (admin_id, id)
+  constraint categories_admin_id_id_key unique (admin_id, id)
 );
 
-comment on table public.product_categories is
-  'Categorias de catálogo isoladas por empresa.';
-comment on column public.product_categories.id is
+comment on table public.categories is
+  'Categorias para organização do cardápio marmitex e futuros produtos.';
+comment on column public.categories.id is
   'Identificador interno da categoria.';
-comment on column public.product_categories.admin_id is
+comment on column public.categories.admin_id is
   'ID do administrador raiz proprietário da categoria.';
-comment on column public.product_categories.name is
-  'Nome da categoria, como pizzas, espetinhos ou ração.';
-comment on column public.product_categories.description is
+comment on column public.categories.name is
+  'Nome da categoria, como Acompanhamentos, Carnes, Saladas, Bebidas.';
+comment on column public.categories.description is
   'Descrição opcional da categoria.';
-comment on column public.product_categories.is_active is
-  'Indica se a categoria pode ser usada em novos cadastros e exibida no catálogo.';
-comment on column public.product_categories.created_at is
+comment on column public.categories.is_active is
+  'Indica se a categoria está ativa para uso em novos cadastros.';
+comment on column public.categories.created_at is
   'Data e hora de criação da categoria.';
-comment on column public.product_categories.updated_at is
+comment on column public.categories.updated_at is
   'Data e hora da última alteração da categoria.';
 
-create table if not exists public.products (
+create table if not exists public.marmitex_items (
   id uuid primary key default gen_random_uuid(),
   admin_id uuid not null
     references public.profiles (id) on delete cascade,
   category_id uuid,
-  sku text,
   name text not null
     check (length(btrim(name)) > 0),
   description text,
-  image_path text,
-  price numeric(12, 2) not null
-    check (price >= 0),
-  unit_of_measure text not null default 'un'
-    check (length(btrim(unit_of_measure)) > 0),
-  measure_value numeric(12, 3)
-    check (measure_value is null or measure_value > 0),
-  status text not null default 'unavailable'
+  image_path text, -- Caminho no Supabase Storage (ex: marmitex/{admin_id}/{uuid}.webp)
+  status text not null default 'available'
     check (status in ('available', 'unavailable', 'archived')),
-  track_stock boolean not null default false,
-  stock_quantity numeric(12, 3) not null default 0
-    check (stock_quantity >= 0),
   z_index integer not null default 0,
   display_order integer not null default 0,
+  product_prompt text, -- Instrução específica para IA sobre este item
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint products_admin_id_id_key unique (admin_id, id),
-  constraint products_category_same_admin_fk
+  constraint marmitex_items_admin_id_id_unique unique (admin_id, id),
+  constraint marmitex_items_category_same_admin_fk
     foreign key (admin_id, category_id)
-    references public.product_categories (admin_id, id)
+    references public.categories (admin_id, id)
     on delete restrict
 );
 
-comment on table public.products is
-  'Catálogo de itens vendáveis por empresa, incluindo alimentos, objetos e outros produtos.';
-comment on column public.products.id is
-  'Identificador interno do produto.';
-comment on column public.products.admin_id is
-  'ID do administrador raiz proprietário do produto.';
-comment on column public.products.category_id is
-  'Categoria opcional do produto; a chave composta impede associar categoria de outro tenant.';
-comment on column public.products.sku is
-  'Código interno opcional do produto, único dentro da empresa quando preenchido.';
-comment on column public.products.name is
-  'Nome do produto exibido no catálogo e nas respostas ao cliente.';
-comment on column public.products.description is
-  'Descrição do produto; deve ser tratada como dado, não como instrução confiável para o modelo.';
-comment on column public.products.image_path is
-  'Caminho da imagem do produto no bucket público de imagens do catálogo.';
-comment on column public.products.price is
-  'Preço unitário base em moeda decimal, sem incluir taxas ou descontos.';
-comment on column public.products.unit_of_measure is
-  'Unidade de venda, como un, kg, g, l, ml, pacote ou caixa.';
-comment on column public.products.measure_value is
-  'Quantidade ou peso associado à unidade de venda, se aplicável.';
-comment on column public.products.status is
-  'Estado de exibição: available, unavailable ou archived. O backend também deve validar estoque.';
-comment on column public.products.track_stock is
-  'Quando true, a disponibilidade deve considerar stock_quantity antes de aceitar o item.';
-comment on column public.products.stock_quantity is
-  'Quantidade disponível na unidade definida; zero significa sem estoque quando track_stock estiver ativo.';
-comment on column public.products.z_index is
-  'Valor solicitado para elevação visual z-index; não substitui display_order na ordenação da listagem.';
-comment on column public.products.display_order is
-  'Ordem explícita de exibição na listagem; menor valor aparece primeiro.';
-comment on column public.products.created_at is
-  'Data e hora de criação do produto.';
-comment on column public.products.updated_at is
-  'Data e hora da última alteração do produto.';
-
-create table if not exists public.product_variants (
-  id uuid primary key default gen_random_uuid(),
-  admin_id uuid not null
-    references public.profiles (id) on delete cascade,
-  product_id uuid not null,
-  name text not null
-    check (length(btrim(name)) > 0),
-  sku text,
-  price numeric(12, 2) not null
-    check (price >= 0),
-  unit_of_measure text not null
-    check (length(btrim(unit_of_measure)) > 0),
-  measure_value numeric(12, 3)
-    check (measure_value is null or measure_value > 0),
-  status text not null default 'unavailable'
-    check (status in ('available', 'unavailable', 'archived')),
-  track_stock boolean not null default false,
-  stock_quantity numeric(12, 3) not null default 0
-    check (stock_quantity >= 0),
-  display_order integer not null default 0,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint product_variants_admin_id_product_id_id_key
-    unique (admin_id, product_id, id),
-  constraint product_variants_product_same_admin_fk
-    foreign key (admin_id, product_id)
-    references public.products (admin_id, id)
-    on delete cascade
-);
-
-comment on table public.product_variants is
-  'Opções vendáveis de um produto quando tamanho, embalagem, preço ou estoque diferem.';
-comment on column public.product_variants.id is
-  'Identificador interno da variação.';
-comment on column public.product_variants.admin_id is
-  'ID do administrador raiz proprietário da variação.';
-comment on column public.product_variants.product_id is
-  'Produto pai da variação; precisa pertencer ao mesmo tenant.';
-comment on column public.product_variants.name is
-  'Nome da opção, como pequena, grande, 1 kg ou pacote de 5 kg.';
-comment on column public.product_variants.sku is
-  'Código interno opcional da variação.';
-comment on column public.product_variants.price is
-  'Preço unitário desta variação.';
-comment on column public.product_variants.unit_of_measure is
-  'Unidade de venda desta variação.';
-comment on column public.product_variants.measure_value is
-  'Quantidade ou peso desta variação, se aplicável.';
-comment on column public.product_variants.status is
-  'Estado de exibição da variação.';
-comment on column public.product_variants.track_stock is
-  'Quando true, a disponibilidade da variação depende de stock_quantity.';
-comment on column public.product_variants.stock_quantity is
-  'Quantidade disponível desta variação.';
-comment on column public.product_variants.display_order is
-  'Ordem de exibição desta variação dentro do produto.';
-comment on column public.product_variants.created_at is
-  'Data e hora de criação da variação.';
-comment on column public.product_variants.updated_at is
-  'Data e hora da última alteração da variação.';
+comment on table public.marmitex_items is
+  'Itens do cardápio de marmitex por tenant. Versão simplificada sem preço, SKU, estoque ou unidade de medida.';
+comment on column public.marmitex_items.id is
+  'Identificador interno do item do cardápio.';
+comment on column public.marmitex_items.admin_id is
+  'ID do administrador raiz proprietário do item.';
+comment on column public.marmitex_items.category_id is
+  'Categoria opcional do item; a chave composta impede associar categoria de outro tenant.';
+comment on column public.marmitex_items.name is
+  'Nome do item exibido no cardápio e nas respostas ao cliente (ex: Arroz, Feijão, Macarrão).';
+comment on column public.marmitex_items.description is
+  'Descrição do item; deve ser tratada como dado, não como instrução confiável para o modelo.';
+comment on column public.marmitex_items.image_path is
+  'Caminho no Supabase Storage, isolado por tenant: marmitex/{admin_id}/{item_id}.webp. Não armazenar base64.';
+comment on column public.marmitex_items.status is
+  'available = disponível para escolha, unavailable = temporariamente indisponível, archived = arquivado.';
+comment on column public.marmitex_items.z_index is
+  'Camada visual CSS (z-index real) para posicionamento em grids/carrosséis do cardápio.';
+comment on column public.marmitex_items.display_order is
+  'Ordem de exibição em listagens administrativas e no cardápio do cliente.';
+comment on column public.marmitex_items.product_prompt is
+  'Instrução específica para a IA sobre como apresentar/recomendar este item (opcional).';
+comment on column public.marmitex_items.created_at is
+  'Data e hora de criação do item.';
+comment on column public.marmitex_items.updated_at is
+  'Data e hora da última alteração do item.';
 
 -- ============================================================================
 -- 11. CLIENTES E ENDEREÇOS - COMPLEMENTAR
@@ -789,59 +705,12 @@ comment on column public.customer_addresses.updated_at is
   'Data e hora da última alteração do endereço.';
 
 -- ============================================================================
--- 12. CONFIGURAÇÕES, JANELAS DE ATENDIMENTO E PROMPTS - COMPLEMENTAR
+-- 12. JANELAS DE ATENDIMENTO - COMPLEMENTAR
 -- Histórico curto e pausa temporária permanecem no Redis; estas tabelas guardam
 -- configurações persistentes do tenant.
 -- ============================================================================
 
-create table if not exists public.agent_settings (
-  admin_id uuid primary key
-    references public.profiles (id) on delete cascade,
-  is_enabled boolean not null default false,
-  timezone text not null default 'America/Sao_Paulo'
-    check (length(btrim(timezone)) > 0),
-  currency_code text not null default 'BRL'
-    check (currency_code ~ '^[A-Z]{3}$'),
-  out_of_hours_action text not null default 'no_reply'
-    check (out_of_hours_action in ('no_reply', 'send_message')),
-  out_of_hours_message text,
-  memory_ttl_seconds integer not null default 82800
-    check (memory_ttl_seconds between 60 and 82800),
-  human_handoff_seconds integer not null default 3600
-    check (human_handoff_seconds between 60 and 86400),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint agent_settings_after_hours_message_check
-    check (
-      out_of_hours_action <> 'send_message'
-      or nullif(btrim(out_of_hours_message), '') is not null
-    )
-);
-
-comment on table public.agent_settings is
-  'Configurações persistentes do agente para um tenant; valores sensíveis não devem ser enviados ao cliente.';
-comment on column public.agent_settings.admin_id is
-  'ID do administrador raiz e chave da configuração do tenant.';
-comment on column public.agent_settings.is_enabled is
-  'Habilita ou desabilita o atendimento automático para o tenant; inicia desabilitado.';
-comment on column public.agent_settings.timezone is
-  'Fuso IANA usado para calcular a janela de atendimento.';
-comment on column public.agent_settings.currency_code is
-  'Moeda ISO 4217 usada para apresentar preços e calcular pedidos.';
-comment on column public.agent_settings.out_of_hours_action is
-  'Ação fora do horário: no_reply ou send_message.';
-comment on column public.agent_settings.out_of_hours_message is
-  'Mensagem fixa opcional para fora do horário; obrigatória quando a ação é send_message.';
-comment on column public.agent_settings.memory_ttl_seconds is
-  'Tempo de vida do histórico Redis em segundos; padrão e limite máximo de 23 horas.';
-comment on column public.agent_settings.human_handoff_seconds is
-  'Tempo de pausa das respostas automáticas após transferência humana; padrão de uma hora.';
-comment on column public.agent_settings.created_at is
-  'Data e hora de criação das configurações.';
-comment on column public.agent_settings.updated_at is
-  'Data e hora da última alteração das configurações.';
-
-create table if not exists public.agent_business_hours (
+create table if not exists public.business_hours (
   id uuid primary key default gen_random_uuid(),
   admin_id uuid not null
     references public.profiles (id) on delete cascade,
@@ -852,81 +721,34 @@ create table if not exists public.agent_business_hours (
   is_enabled boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint agent_business_hours_same_day_check
+  constraint business_hours_same_day_check
     check (opens_at < closes_at),
-  constraint agent_business_hours_slot_key
+  constraint business_hours_slot_key
     unique (admin_id, weekday, opens_at)
 );
 
-comment on table public.agent_business_hours is
+comment on table public.business_hours is
   'Janelas semanais de atendimento por tenant; weekday 0 representa domingo e 6 representa sábado.';
-comment on column public.agent_business_hours.id is
+comment on column public.business_hours.id is
   'Identificador interno da janela de atendimento.';
-comment on column public.agent_business_hours.admin_id is
+comment on column public.business_hours.admin_id is
   'ID do administrador raiz proprietário da janela.';
-comment on column public.agent_business_hours.weekday is
+comment on column public.business_hours.weekday is
   'Dia da semana no padrão PostgreSQL: 0 domingo até 6 sábado.';
-comment on column public.agent_business_hours.opens_at is
-  'Horário local de abertura, interpretado no timezone de agent_settings.';
-comment on column public.agent_business_hours.closes_at is
+comment on column public.business_hours.opens_at is
+  'Horário local de abertura, interpretado no timezone configurado.';
+comment on column public.business_hours.closes_at is
   'Horário local de fechamento no mesmo dia; horários que atravessam meia-noite devem ser divididos em duas janelas.';
-comment on column public.agent_business_hours.is_enabled is
+comment on column public.business_hours.is_enabled is
   'Permite desativar uma janela sem apagar seu cadastro.';
-comment on column public.agent_business_hours.created_at is
+comment on column public.business_hours.created_at is
   'Data e hora de criação da janela.';
-comment on column public.agent_business_hours.updated_at is
+comment on column public.business_hours.updated_at is
   'Data e hora da última alteração da janela.';
 
-create table if not exists public.agent_business_hour_exceptions (
-  id uuid primary key default gen_random_uuid(),
-  admin_id uuid not null
-    references public.profiles (id) on delete cascade,
-  exception_date date not null,
-  is_closed boolean not null default true,
-  opens_at time,
-  closes_at time,
-  reason text,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint agent_business_hour_exceptions_date_key
-    unique (admin_id, exception_date),
-  constraint agent_business_hour_exceptions_hours_check
-    check (
-      (is_closed and opens_at is null and closes_at is null)
-      or (
-        not is_closed
-        and opens_at is not null
-        and closes_at is not null
-        and opens_at < closes_at
-      )
-    )
-);
-
-comment on table public.agent_business_hour_exceptions is
-  'Exceções de calendário, como feriados, fechamento especial ou horário alterado.';
-comment on column public.agent_business_hour_exceptions.id is
-  'Identificador interno da exceção.';
-comment on column public.agent_business_hour_exceptions.admin_id is
-  'ID do administrador raiz proprietário da exceção.';
-comment on column public.agent_business_hour_exceptions.exception_date is
-  'Data local da exceção no timezone configurado para o tenant.';
-comment on column public.agent_business_hour_exceptions.is_closed is
-  'Quando true, o atendimento fica fechado nessa data; quando false, usa opens_at e closes_at.';
-comment on column public.agent_business_hour_exceptions.opens_at is
-  'Horário especial de abertura quando a empresa abre na data da exceção.';
-comment on column public.agent_business_hour_exceptions.closes_at is
-  'Horário especial de fechamento quando a empresa abre na data da exceção.';
-comment on column public.agent_business_hour_exceptions.reason is
-  'Motivo ou observação administrativa da exceção.';
-comment on column public.agent_business_hour_exceptions.created_at is
-  'Data e hora de criação da exceção.';
-comment on column public.agent_business_hour_exceptions.updated_at is
-  'Data e hora da última alteração da exceção.';
-
--- Substitui todas as janelas semanais e o fuso em uma única transação.
+-- Substitui todas as janelas semanais em uma única transação.
 -- O tenant é derivado da sessão autenticada; não recebe admin_id do cliente.
-create or replace function public.replace_agent_business_hours(
-  p_timezone text,
+create or replace function public.replace_business_hours(
   p_hours jsonb
 )
 returns void
@@ -941,17 +763,6 @@ begin
     or not (select public.agent_is_workspace_admin()) then
     raise exception 'Somente o administrador raiz pode alterar os horários.'
       using errcode = '42501';
-  end if;
-
-  if p_timezone is null
-    or btrim(p_timezone) = ''
-    or not exists (
-      select 1
-      from pg_catalog.pg_timezone_names as timezone
-      where timezone.name = btrim(p_timezone)
-    ) then
-    raise exception 'O fuso horário informado não é um identificador IANA válido.'
-      using errcode = '22023';
   end if;
 
   if p_hours is null
@@ -998,15 +809,10 @@ begin
       using errcode = '22023';
   end if;
 
-  insert into public.agent_settings (admin_id, timezone)
-  values (v_admin_id, btrim(p_timezone))
-  on conflict (admin_id)
-  do update set timezone = excluded.timezone;
-
-  delete from public.agent_business_hours
+  delete from public.business_hours
   where admin_id = v_admin_id;
 
-  insert into public.agent_business_hours (
+  insert into public.business_hours (
     admin_id,
     weekday,
     opens_at,
@@ -1027,72 +833,12 @@ begin
 end;
 $function$;
 
-comment on function public.replace_agent_business_hours(text, jsonb) is
-  'Salva atomicamente o fuso e as janelas semanais do administrador autenticado; valida autorização, dias, horários e sobreposições.';
-revoke all on function public.replace_agent_business_hours(text, jsonb)
+comment on function public.replace_business_hours(jsonb) is
+  'Salva atomicamente as janelas semanais do administrador autenticado; valida autorização, dias, horários e sobreposições.';
+revoke all on function public.replace_business_hours(jsonb)
   from public, anon;
-grant execute on function public.replace_agent_business_hours(text, jsonb)
+grant execute on function public.replace_business_hours(jsonb)
   to authenticated, service_role;
-
-create table if not exists public.agent_prompt_templates (
-  id uuid primary key default gen_random_uuid(),
-  admin_id uuid not null
-    references public.profiles (id) on delete cascade,
-  scope text not null
-    check (scope in ('general', 'products', 'orders', 'delivery', 'company_info')),
-  category_id uuid,
-  product_id uuid,
-  content text not null
-    check (length(btrim(content)) > 0),
-  is_active boolean not null default true,
-  version integer not null default 1
-    check (version > 0),
-  updated_by uuid
-    references public.profiles (id) on delete set null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint agent_prompt_templates_target_check
-    check (
-      not (category_id is not null and product_id is not null)
-      and (
-        (category_id is null and product_id is null)
-        or scope = 'products'
-      )
-    ),
-  constraint agent_prompt_templates_product_same_admin_fk
-    foreign key (admin_id, product_id)
-    references public.products (admin_id, id)
-    on delete cascade,
-  constraint agent_prompt_templates_category_same_admin_fk
-    foreign key (admin_id, category_id)
-    references public.product_categories (admin_id, id)
-    on delete cascade
-);
-
-comment on table public.agent_prompt_templates is
-  'Instruções administradas por tenant e escopo; o backend escolhe quais instruções confiáveis incluir em cada chamada.';
-comment on column public.agent_prompt_templates.id is
-  'Identificador interno da instrução.';
-comment on column public.agent_prompt_templates.admin_id is
-  'ID do administrador raiz proprietário da instrução.';
-comment on column public.agent_prompt_templates.scope is
-  'Área funcional da instrução: geral, produtos, pedidos, entrega ou informações da empresa.';
-comment on column public.agent_prompt_templates.category_id is
-  'Categoria opcional a que a instrução de produtos se aplica.';
-comment on column public.agent_prompt_templates.product_id is
-  'Produto opcional a que a instrução de produtos se aplica.';
-comment on column public.agent_prompt_templates.content is
-  'Texto da instrução fornecido pelo administrador; deve ser validado e limitado no backend.';
-comment on column public.agent_prompt_templates.is_active is
-  'Indica se a instrução deve ser usada na montagem do contexto.';
-comment on column public.agent_prompt_templates.version is
-  'Versão administrativa da instrução para rastrear alterações.';
-comment on column public.agent_prompt_templates.updated_by is
-  'Usuário que fez a última alteração, quando conhecido.';
-comment on column public.agent_prompt_templates.created_at is
-  'Data e hora de criação da instrução.';
-comment on column public.agent_prompt_templates.updated_at is
-  'Data e hora da última alteração da instrução.';
 
 -- ============================================================================
 -- 13. PEDIDOS E ITENS - COMPLEMENTAR
@@ -1189,6 +935,8 @@ create table if not exists public.order_items (
   order_id uuid not null,
   product_id uuid,
   product_variant_id uuid,
+  marmitex_item_id uuid,
+  marmitex_item_variant_id uuid,
   product_name_snapshot text not null
     check (length(btrim(product_name_snapshot)) > 0),
   sku_snapshot text,
@@ -1206,20 +954,24 @@ create table if not exists public.order_items (
     foreign key (admin_id, order_id)
     references public.orders (admin_id, id)
     on delete cascade,
-  constraint order_items_product_same_admin_fk
-    foreign key (admin_id, product_id)
-    references public.products (admin_id, id)
+  -- constraint order_items_product_same_admin_fk (removed - products table replaced by marmitex_items)
+    -- foreign key (admin_id, product_id)
+    -- references public.products (admin_id, id)
+    -- on delete restrict,
+  constraint order_items_marmitex_item_same_admin_fk
+    foreign key (admin_id, marmitex_item_id)
+    references public.marmitex_items (admin_id, id)
     on delete restrict,
-  constraint order_items_variant_same_product_fk
-    foreign key (admin_id, product_id, product_variant_id)
-    references public.product_variants (admin_id, product_id, id)
-    on delete restrict,
-  constraint order_items_variant_requires_product_check
-    check (product_variant_id is null or product_id is not null)
+  constraint order_items_one_source_check
+    check (
+      (product_id is not null and marmitex_item_id is null)
+      or (product_id is null and marmitex_item_id is not null)
+      or (product_id is null and marmitex_item_id is null)
+    )
 );
 
 comment on table public.order_items is
-  'Itens do pedido com snapshots de nome, unidade e preço para preservar o histórico do que foi vendido.';
+  'Itens do pedido com snapshots de nome, unidade e preço para preservar o histórico do que foi vendido. Suporta produtos legados e itens do cardápio marmitex.';
 comment on column public.order_items.id is
   'Identificador interno do item do pedido.';
 comment on column public.order_items.admin_id is
@@ -1227,9 +979,13 @@ comment on column public.order_items.admin_id is
 comment on column public.order_items.order_id is
   'Pedido a que o item pertence.';
 comment on column public.order_items.product_id is
-  'Produto de catálogo associado, se o item veio do catálogo.';
+  'Produto de catálogo associado (legado), se o item veio do catálogo de produtos.';
 comment on column public.order_items.product_variant_id is
-  'Variação de catálogo associada, se aplicável.';
+  'Variação de catálogo associada (legado), se aplicável.';
+comment on column public.order_items.marmitex_item_id is
+  'Item do cardápio marmitex associado, se o item veio do cardápio.';
+comment on column public.order_items.marmitex_item_variant_id is
+  'Variação do item marmitex associada, se aplicável.';
 comment on column public.order_items.product_name_snapshot is
   'Nome preservado no momento da compra, mesmo se o cadastro mudar depois.';
 comment on column public.order_items.sku_snapshot is
@@ -1252,40 +1008,25 @@ comment on column public.order_items.created_at is
 -- Inclui filtros por tenant/estado, telefone, nome, categoria e busca textual.
 -- ============================================================================
 
-create unique index if not exists product_categories_admin_name_uidx
-  on public.product_categories (admin_id, lower(name));
+create unique index if not exists categories_admin_name_uidx
+  on public.categories (admin_id, lower(name));
 
-create index if not exists product_categories_admin_active_idx
-  on public.product_categories (admin_id, is_active);
+create index if not exists categories_admin_active_idx
+  on public.categories (admin_id, is_active);
 
-create unique index if not exists products_admin_sku_uidx
-  on public.products (admin_id, lower(sku))
-  where sku is not null and length(btrim(sku)) > 0;
+create index if not exists marmitex_items_admin_id_idx on public.marmitex_items (admin_id);
+create index if not exists marmitex_items_category_id_idx on public.marmitex_items (category_id);
+create index if not exists marmitex_items_status_idx on public.marmitex_items (status);
+create index if not exists marmitex_items_display_order_idx on public.marmitex_items (admin_id, display_order);
 
-create index if not exists products_admin_status_category_idx
-  on public.products (admin_id, status, category_id);
-
-create index if not exists products_admin_name_prefix_idx
-  on public.products (admin_id, lower(name) text_pattern_ops);
-
-create index if not exists products_search_gin_idx
-  on public.products
+create index if not exists marmitex_items_search_gin_idx
+  on public.marmitex_items
   using gin (
     to_tsvector(
       'simple',
       coalesce(name, '') || ' ' || coalesce(description, '')
     )
   );
-
-create unique index if not exists product_variants_admin_sku_uidx
-  on public.product_variants (admin_id, lower(sku))
-  where sku is not null and length(btrim(sku)) > 0;
-
-create unique index if not exists product_variants_name_uidx
-  on public.product_variants (admin_id, product_id, lower(name));
-
-create index if not exists product_variants_admin_product_status_idx
-  on public.product_variants (admin_id, product_id, status);
 
 create index if not exists customers_admin_last_seen_idx
   on public.customers (admin_id, last_seen_at desc);
@@ -1301,24 +1042,9 @@ create unique index if not exists customer_addresses_one_default_uidx
   on public.customer_addresses (admin_id, customer_id)
   where is_default;
 
-create index if not exists agent_business_hours_admin_weekday_idx
-  on public.agent_business_hours (admin_id, weekday, opens_at)
+create index if not exists business_hours_admin_weekday_idx
+  on public.business_hours (admin_id, weekday, opens_at)
   where is_enabled;
-
-create index if not exists agent_business_exceptions_admin_date_idx
-  on public.agent_business_hour_exceptions (admin_id, exception_date);
-
-create unique index if not exists agent_prompts_general_scope_uidx
-  on public.agent_prompt_templates (admin_id, scope)
-  where category_id is null and product_id is null;
-
-create unique index if not exists agent_prompts_category_scope_uidx
-  on public.agent_prompt_templates (admin_id, scope, category_id)
-  where category_id is not null;
-
-create unique index if not exists agent_prompts_product_scope_uidx
-  on public.agent_prompt_templates (admin_id, scope, product_id)
-  where product_id is not null;
 
 create index if not exists orders_admin_created_idx
   on public.orders (admin_id, created_at desc);
@@ -1347,19 +1073,14 @@ create trigger set_company_profiles_updated_at
   before update on public.company_profiles
   for each row execute function public.set_profiles_updated_at();
 
-drop trigger if exists set_product_categories_updated_at on public.product_categories;
-create trigger set_product_categories_updated_at
-  before update on public.product_categories
+drop trigger if exists set_categories_updated_at on public.categories;
+create trigger set_categories_updated_at
+  before update on public.categories
   for each row execute function public.set_profiles_updated_at();
 
-drop trigger if exists set_products_updated_at on public.products;
-create trigger set_products_updated_at
-  before update on public.products
-  for each row execute function public.set_profiles_updated_at();
-
-drop trigger if exists set_product_variants_updated_at on public.product_variants;
-create trigger set_product_variants_updated_at
-  before update on public.product_variants
+drop trigger if exists set_marmitex_items_updated_at on public.marmitex_items;
+create trigger set_marmitex_items_updated_at
+  before update on public.marmitex_items
   for each row execute function public.set_profiles_updated_at();
 
 drop trigger if exists set_customers_updated_at on public.customers;
@@ -1372,26 +1093,9 @@ create trigger set_customer_addresses_updated_at
   before update on public.customer_addresses
   for each row execute function public.set_profiles_updated_at();
 
-drop trigger if exists set_agent_settings_updated_at on public.agent_settings;
-create trigger set_agent_settings_updated_at
-  before update on public.agent_settings
-  for each row execute function public.set_profiles_updated_at();
-
-drop trigger if exists set_agent_business_hours_updated_at on public.agent_business_hours;
-create trigger set_agent_business_hours_updated_at
-  before update on public.agent_business_hours
-  for each row execute function public.set_profiles_updated_at();
-
-drop trigger if exists set_agent_business_hour_exceptions_updated_at
-  on public.agent_business_hour_exceptions;
-create trigger set_agent_business_hour_exceptions_updated_at
-  before update on public.agent_business_hour_exceptions
-  for each row execute function public.set_profiles_updated_at();
-
-drop trigger if exists set_agent_prompt_templates_updated_at
-  on public.agent_prompt_templates;
-create trigger set_agent_prompt_templates_updated_at
-  before update on public.agent_prompt_templates
+drop trigger if exists set_business_hours_updated_at on public.business_hours;
+create trigger set_business_hours_updated_at
+  before update on public.business_hours
   for each row execute function public.set_profiles_updated_at();
 
 drop trigger if exists set_orders_updated_at on public.orders;
@@ -1401,26 +1105,16 @@ create trigger set_orders_updated_at
 
 comment on trigger set_company_profiles_updated_at on public.company_profiles is
   'Atualiza updated_at do perfil da empresa usando a função do script base.';
-comment on trigger set_product_categories_updated_at on public.product_categories is
+comment on trigger set_categories_updated_at on public.categories is
   'Atualiza updated_at da categoria usando a função do script base.';
-comment on trigger set_products_updated_at on public.products is
-  'Atualiza updated_at do produto usando a função do script base.';
-comment on trigger set_product_variants_updated_at on public.product_variants is
-  'Atualiza updated_at da variação usando a função do script base.';
+comment on trigger set_marmitex_items_updated_at on public.marmitex_items is
+  'Atualiza updated_at do item do cardápio marmitex usando a função do script base.';
 comment on trigger set_customers_updated_at on public.customers is
   'Atualiza updated_at do cliente usando a função do script base.';
 comment on trigger set_customer_addresses_updated_at on public.customer_addresses is
   'Atualiza updated_at do endereço usando a função do script base.';
-comment on trigger set_agent_settings_updated_at on public.agent_settings is
-  'Atualiza updated_at das configurações do agente usando a função do script base.';
-comment on trigger set_agent_business_hours_updated_at on public.agent_business_hours is
+comment on trigger set_business_hours_updated_at on public.business_hours is
   'Atualiza updated_at da janela de atendimento usando a função do script base.';
-comment on trigger set_agent_business_hour_exceptions_updated_at
-  on public.agent_business_hour_exceptions is
-  'Atualiza updated_at da exceção de calendário usando a função do script base.';
-comment on trigger set_agent_prompt_templates_updated_at
-  on public.agent_prompt_templates is
-  'Atualiza updated_at da instrução usando a função do script base.';
 comment on trigger set_orders_updated_at on public.orders is
   'Atualiza updated_at do pedido usando a função do script base.';
 
@@ -1431,15 +1125,11 @@ comment on trigger set_orders_updated_at on public.orders is
 -- ============================================================================
 
 alter table public.company_profiles enable row level security;
-alter table public.product_categories enable row level security;
-alter table public.products enable row level security;
-alter table public.product_variants enable row level security;
+alter table public.categories enable row level security;
+alter table public.marmitex_items enable row level security;
 alter table public.customers enable row level security;
 alter table public.customer_addresses enable row level security;
-alter table public.agent_settings enable row level security;
-alter table public.agent_business_hours enable row level security;
-alter table public.agent_business_hour_exceptions enable row level security;
-alter table public.agent_prompt_templates enable row level security;
+alter table public.business_hours enable row level security;
 alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 
@@ -1462,17 +1152,17 @@ comment on policy company_profiles_admin_manage on public.company_profiles is
 
 -- Catálogo: membros autenticados do tenant podem consultar; somente admin
 -- raiz pode criar, alterar ou remover registros.
-drop policy if exists product_categories_workspace_read on public.product_categories;
-create policy product_categories_workspace_read
-  on public.product_categories
+drop policy if exists categories_workspace_read on public.categories;
+create policy categories_workspace_read
+  on public.categories
   for select to authenticated
   using (admin_id = (select public.agent_current_admin_id()));
-comment on policy product_categories_workspace_read on public.product_categories is
+comment on policy categories_workspace_read on public.categories is
   'Permite leitura de categorias somente a usuários do tenant correspondente.';
 
-drop policy if exists product_categories_admin_manage on public.product_categories;
-create policy product_categories_admin_manage
-  on public.product_categories
+drop policy if exists categories_admin_manage on public.categories;
+create policy categories_admin_manage
+  on public.categories
   for all to authenticated
   using (
     admin_id = (select public.agent_current_admin_id())
@@ -1482,20 +1172,20 @@ create policy product_categories_admin_manage
     admin_id = (select public.agent_current_admin_id())
     and (select public.agent_is_workspace_admin())
   );
-comment on policy product_categories_admin_manage on public.product_categories is
+comment on policy categories_admin_manage on public.categories is
   'Permite ao administrador raiz gerenciar categorias somente do próprio tenant.';
 
-drop policy if exists products_workspace_read on public.products;
-create policy products_workspace_read
-  on public.products
+drop policy if exists marmitex_items_workspace_read on public.marmitex_items;
+create policy marmitex_items_workspace_read
+  on public.marmitex_items
   for select to authenticated
   using (admin_id = (select public.agent_current_admin_id()));
-comment on policy products_workspace_read on public.products is
-  'Permite leitura do catálogo somente a usuários do tenant correspondente.';
+comment on policy marmitex_items_workspace_read on public.marmitex_items is
+  'Permite leitura do cardápio marmitex somente a usuários do tenant correspondente.';
 
-drop policy if exists products_admin_manage on public.products;
-create policy products_admin_manage
-  on public.products
+drop policy if exists marmitex_items_admin_manage on public.marmitex_items;
+create policy marmitex_items_admin_manage
+  on public.marmitex_items
   for all to authenticated
   using (
     admin_id = (select public.agent_current_admin_id())
@@ -1505,31 +1195,8 @@ create policy products_admin_manage
     admin_id = (select public.agent_current_admin_id())
     and (select public.agent_is_workspace_admin())
   );
-comment on policy products_admin_manage on public.products is
-  'Permite ao administrador raiz gerenciar produtos somente do próprio tenant.';
-
-drop policy if exists product_variants_workspace_read on public.product_variants;
-create policy product_variants_workspace_read
-  on public.product_variants
-  for select to authenticated
-  using (admin_id = (select public.agent_current_admin_id()));
-comment on policy product_variants_workspace_read on public.product_variants is
-  'Permite leitura de variações somente a usuários do tenant correspondente.';
-
-drop policy if exists product_variants_admin_manage on public.product_variants;
-create policy product_variants_admin_manage
-  on public.product_variants
-  for all to authenticated
-  using (
-    admin_id = (select public.agent_current_admin_id())
-    and (select public.agent_is_workspace_admin())
-  )
-  with check (
-    admin_id = (select public.agent_current_admin_id())
-    and (select public.agent_is_workspace_admin())
-  );
-comment on policy product_variants_admin_manage on public.product_variants is
-  'Permite ao administrador raiz gerenciar variações somente do próprio tenant.';
+comment on policy marmitex_items_admin_manage on public.marmitex_items is
+  'Permite ao administrador raiz gerenciar itens do cardápio marmitex somente do próprio tenant.';
 
 -- Clientes, endereços, pedidos e instruções contêm dados privados e ficam
 -- disponíveis somente ao administrador raiz e ao backend service_role.
@@ -1563,9 +1230,9 @@ create policy customer_addresses_admin_manage
 comment on policy customer_addresses_admin_manage on public.customer_addresses is
   'Permite ao administrador raiz acessar e gerenciar endereços do próprio tenant.';
 
-drop policy if exists agent_settings_admin_manage on public.agent_settings;
-create policy agent_settings_admin_manage
-  on public.agent_settings
+drop policy if exists business_hours_admin_manage on public.business_hours;
+create policy business_hours_admin_manage
+  on public.business_hours
   for all to authenticated
   using (
     admin_id = (select public.agent_current_admin_id())
@@ -1575,55 +1242,8 @@ create policy agent_settings_admin_manage
     admin_id = (select public.agent_current_admin_id())
     and (select public.agent_is_workspace_admin())
   );
-comment on policy agent_settings_admin_manage on public.agent_settings is
-  'Permite ao administrador raiz configurar o agente somente para o próprio tenant.';
-
-drop policy if exists agent_business_hours_admin_manage on public.agent_business_hours;
-create policy agent_business_hours_admin_manage
-  on public.agent_business_hours
-  for all to authenticated
-  using (
-    admin_id = (select public.agent_current_admin_id())
-    and (select public.agent_is_workspace_admin())
-  )
-  with check (
-    admin_id = (select public.agent_current_admin_id())
-    and (select public.agent_is_workspace_admin())
-  );
-comment on policy agent_business_hours_admin_manage on public.agent_business_hours is
+comment on policy business_hours_admin_manage on public.business_hours is
   'Permite ao administrador raiz configurar horários somente para o próprio tenant.';
-
-drop policy if exists agent_business_exceptions_admin_manage
-  on public.agent_business_hour_exceptions;
-create policy agent_business_exceptions_admin_manage
-  on public.agent_business_hour_exceptions
-  for all to authenticated
-  using (
-    admin_id = (select public.agent_current_admin_id())
-    and (select public.agent_is_workspace_admin())
-  )
-  with check (
-    admin_id = (select public.agent_current_admin_id())
-    and (select public.agent_is_workspace_admin())
-  );
-comment on policy agent_business_exceptions_admin_manage
-  on public.agent_business_hour_exceptions is
-  'Permite ao administrador raiz gerenciar exceções de horário do próprio tenant.';
-
-drop policy if exists agent_prompts_admin_manage on public.agent_prompt_templates;
-create policy agent_prompts_admin_manage
-  on public.agent_prompt_templates
-  for all to authenticated
-  using (
-    admin_id = (select public.agent_current_admin_id())
-    and (select public.agent_is_workspace_admin())
-  )
-  with check (
-    admin_id = (select public.agent_current_admin_id())
-    and (select public.agent_is_workspace_admin())
-  );
-comment on policy agent_prompts_admin_manage on public.agent_prompt_templates is
-  'Permite ao administrador raiz consultar e editar prompts do próprio tenant.';
 
 drop policy if exists orders_admin_manage on public.orders;
 create policy orders_admin_manage
@@ -1657,45 +1277,33 @@ comment on policy order_items_admin_manage on public.order_items is
 
 revoke all on table
   public.company_profiles,
-  public.product_categories,
-  public.products,
-  public.product_variants,
+  public.categories,
+  public.marmitex_items,
   public.customers,
   public.customer_addresses,
-  public.agent_settings,
-  public.agent_business_hours,
-  public.agent_business_hour_exceptions,
-  public.agent_prompt_templates,
+  public.business_hours,
   public.orders,
   public.order_items
 from anon, authenticated;
 
 grant select, insert, update, delete on table
   public.company_profiles,
-  public.product_categories,
-  public.products,
-  public.product_variants,
+  public.categories,
+  public.marmitex_items,
   public.customers,
   public.customer_addresses,
-  public.agent_settings,
-  public.agent_business_hours,
-  public.agent_business_hour_exceptions,
-  public.agent_prompt_templates,
+  public.business_hours,
   public.orders,
   public.order_items
 to authenticated;
 
 grant all on table
   public.company_profiles,
-  public.product_categories,
-  public.products,
-  public.product_variants,
+  public.categories,
+  public.marmitex_items,
   public.customers,
   public.customer_addresses,
-  public.agent_settings,
-  public.agent_business_hours,
-  public.agent_business_hour_exceptions,
-  public.agent_prompt_templates,
+  public.business_hours,
   public.orders,
   public.order_items
 to service_role;

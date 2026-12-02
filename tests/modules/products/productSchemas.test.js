@@ -1,52 +1,42 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  createProductSchema,
-  updateProductSchema,
-} from '../../../modules/products/schemas/productSchemas.js'
+  createCardapioItemSchema,
+  updateCardapioItemSchema,
+} from '../../../modules/marmitex/cardapio/schemas/productSchemas.js'
 
-const validProduct = {
+const validItem = {
   categoryId: null,
-  sku: null,
-  name: 'Ração Premium',
-  description: 'Saco de 5 kg',
+  name: 'Arroz Branco',
+  description: 'Arroz soltinho temperado',
   imagePath: null,
-  price: 89.9,
-  unitOfMeasure: 'pacote',
-  measureValue: 5,
   status: 'available',
-  trackStock: true,
-  stockQuantity: 12,
   zIndex: 0,
   displayOrder: 1,
-  productPrompt: 'Informe o peso da embalagem.',
+  productPrompt: 'Item base do marmitex.',
 }
 
-test('accepts product data for units, measured quantities, stock and instructions', () => {
-  const result = createProductSchema.safeParse(validProduct)
+test('accepts cardapio item data with simplified fields', () => {
+  const result = createCardapioItemSchema.safeParse(validItem)
 
   assert.equal(result.success, true)
-  assert.equal(result.data.productPrompt, validProduct.productPrompt)
+  assert.equal(result.data.productPrompt, validItem.productPrompt)
 })
 
-test('rejects negative prices and stock quantities', () => {
+test('rejects invalid status values', () => {
   assert.equal(
-    createProductSchema.safeParse({ ...validProduct, price: -1 }).success,
-    false
-  )
-  assert.equal(
-    createProductSchema.safeParse({ ...validProduct, stockQuantity: -1 }).success,
+    createCardapioItemSchema.safeParse({ ...validItem, status: 'invalid' }).success,
     false
   )
 })
 
-test('supports archiving without requiring the full product form', () => {
-  const result = updateProductSchema.safeParse({ status: 'archived' })
+test('supports archiving without requiring the full item form', () => {
+  const result = updateCardapioItemSchema.safeParse({ status: 'archived' })
 
   assert.equal(result.success, true)
   assert.deepEqual(result.data, { status: 'archived' })
 })
 
-test('rejects empty product updates', () => {
-  assert.equal(updateProductSchema.safeParse({}).success, false)
+test('rejects empty item updates', () => {
+  assert.equal(updateCardapioItemSchema.safeParse({}).success, false)
 })

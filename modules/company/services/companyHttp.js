@@ -30,7 +30,7 @@ export function companyErrorResponse(error) {
 
   if (['42P01', 'PGRST204', 'PGRST205'].includes(error?.code)) {
     normalizedError = new AppError(
-      'A tabela de dados da empresa não foi encontrada. Execute o script supabase_complementar.sql no Supabase.',
+        'A tabela de dados da empresa não foi encontrada. Execute o script supabase.sql no Supabase.',
       'COMPANY_SCHEMA_NOT_READY',
       'api:settings:company',
       error,

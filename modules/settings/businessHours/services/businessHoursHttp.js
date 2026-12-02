@@ -30,7 +30,7 @@ export function businessHoursErrorResponse(error) {
 
   if (['42P01', 'PGRST202', 'PGRST204', 'PGRST205'].includes(error?.code)) {
     normalizedError = new AppError(
-      'O schema de horários não está atualizado. Execute novamente o script supabase_complementar.sql.',
+        'O schema de horários não está atualizado. Execute novamente o script supabase.sql.',
       'BUSINESS_HOURS_SCHEMA_NOT_READY',
       'api:settings:business-hours',
       error,

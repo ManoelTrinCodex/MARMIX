@@ -2,9 +2,9 @@
 
 <div align="center">
 
-![Marmix Banner](https://img.shields.io/badge/Marmix-Marmitex%20Delivery-orange?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyTDIgN2wxMCA1IDEwLTVaIi8+PHBhdGggZD0iTTIgMTdsMTAgNTEwLTVMMTIgMjIiLz48cGF0aCBkPSJNMiAxM2wxMCA1Ii8+PC9zdmc+)
+![Marmix Banner](/marmix.png)
 
-**Sistema completo para marmitarias: catálogo, pedidos, WhatsApp automatizado com IA e gestão multi-tenant**
+**Sistema completo para marmitarias: catálogo, pedidos, WhatsApp automatizado com IA (Gemini + NVIDIA Nemotron fallback) e gestão multi-tenant**
 
 [![Next.js](https://img.shields.io/badge/Next.js-15.4.6-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3.0-blue?style=flat-square&logo=react)](https://react.dev/)
@@ -12,6 +12,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3.3-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=flat-square&logo=supabase)](https://supabase.com/)
 [![Google Gemini](https://img.shields.io/badge/Gemini_AI-1.5_Flash-4285F4?style=flat-square&logo=google)](https://ai.google.dev/)
+[![NVIDIA Nemotron](https://img.shields.io/badge/NVIDIA_Nemotron-3_Ultra-76B900?style=flat-square&logo=nvidia)](https://www.nvidia.com/en-us/ai-data-science/foundation-models/nemotron-3-ultra/)
 [![Evolution API](https://img.shields.io/badge/Evolution_API-WhatsApp-25D366?style=flat-square&logo=whatsapp)](https://evolution-api.com/)
 [![n8n](https://img.shields.io/badge/n8n-Automation-EA4B71?style=flat-square&logo=n8n)](https://n8n.io/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker)](https://docs.docker.com/compose/)
@@ -135,15 +136,18 @@ marmix/
 ├── app/                          # Next.js App Router
 │   ├── (painel)/                # Rotas protegidas (dashboard admin)
 │   │   ├── dashboard/           # Visão geral
-│   │   ├── produtos/            # CRUD catálogo
+│   │   ├── marmitex/            # Cardápio Marmitex
+│   │   │   └── cardapio/        # CRUD itens + categorias
 │   │   ├── employees/           # Funcionários (futuro)
 │   │   ├── settings/            # Configurações empresa/horários/prompts
-│   │   └── whatsapp/            # Conexão WhatsApp
+│   │   │   ├── business-hours/  # Horários de funcionamento
+│   │   │   └── whatsapp/        # Conexão WhatsApp
+│   │   └── whatsapp/            # Conexão WhatsApp (atalho)
 │   ├── (publicPage)/            # Rotas públicas (auth)
 │   │   ├── login/ | register/ | forgot-password/ | reset-password/
 │   └── api/                     # API Routes
 │       ├── auth/                # Autenticação Supabase
-│       ├── products/            # CRUD produtos/categorias
+│       ├── marmitex/            # CRUD cardápio marmitex/categorias
 │       ├── settings/            # Empresa, horários, prompts
 │       ├── integrations/        # WhatsApp/Evolution
 │       └── agente/atendimento/  # 🤖 Endpoint interno do agente IA
@@ -155,7 +159,7 @@ marmix/
 ├── modules/                      # Lógica de negócio por domínio
 │   ├── auth/                    # Perfis, sessões, permissões
 │   ├── company/                 # Perfil empresa, configurações
-│   ├── products/                # Catálogo, categorias, variações, estoque
+│   ├── marmitex/                # Cardápio da marmitaria (itens simplificados)
 │   ├── settings/                # Horários, prompts, exceções
 │   └── whatsapp/                # Evolution API, webhooks, conexões
 │
@@ -262,14 +266,38 @@ npm run dev
 
 ---
 
+## 📸 Capturas de Tela
+
+### 📱 Conexão WhatsApp
+Configuração e gerenciamento da instância WhatsApp via Evolution API.
+
+<div align="center">
+  <img src="/whatsappConectionPage.png" alt="WhatsApp Connection Page" width="800" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+  <p><em>Tela de conexão WhatsApp - QR Code, status da instância, webhook configurado</em></p>
+</div>
+
+### 🍽️ Cardápio Marmitex
+Gerenciamento visual do cardápio com drag-and-drop, categorias, imagens e ordem de exibição.
+
+<div align="center">
+  <img src="/CardapioPage.png" alt="Cardápio Marmitex Page" width="800" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+  <p><em>Tela do cardápio - lista de itens, filtros, formulário de cadastro, ordenação visual</em></p>
+</div>
+
+---
+
 ## 📚 Documentação
 
 | Documento | Descrição |
 |-----------|-----------|
-| [ARQUITETURA.md](./docs/ARQUITETURA.md) | Arquitetura completa, diagramas, fluxos, segurança |
+| [ARQUITETURA.md](./docs/ARQUITETURA.md) | Arquitetura completa, diagramas Mermaid, fluxos, segurança |
 | [PLANO_IMPLEMENTACAO.md](./docs/PLANO_IMPLEMENTACAO.md) | Plano detalhado 8 etapas para agente IA WhatsApp |
 | [API.md](./docs/API.md) | Referência completa de endpoints, payloads, erros |
 | [DATABASE.md](./docs/DATABASE.md) | Schema detalhado, relações, RLS, functions, storage |
+| [docker.md](./docs/docker.md) | Docker + Docker Compose, comandos, serviços orquestrados |
+| [n8n.md](./docs/n8n.md) | n8n workflows, fluxos, áreas para JSON exportado |
+| [supabase.md](./docs/supabase.md) | Supabase setup, Google OAuth, RLS, Storage |
+| [MODULOS.md](./docs/MODULOS.md) | Arquitetura modular, padrões, como criar módulos |
 
 ---
 
@@ -322,7 +350,7 @@ npm run dev
 |--------|--------|
 | ✅ Autenticação (Supabase Auth) | Completo |
 | ✅ Perfil Empresa / Configurações | Completo |
-| ✅ Catálogo Produtos (CRUD, imagens, variações, estoque) | Completo |
+| ✅ Cardápio Marmitex (CRUD, imagens, categorias, ordem/z-index) | Completo |
 | ✅ Horários Atendimento + Exceções | Completo |
 | ✅ Prompts Agente por Escopo | Completo |
 | ✅ Conexão WhatsApp (Evolution + n8n) | Completo |
@@ -350,9 +378,12 @@ MIT License - veja [LICENSE](LICENSE) para detalhes.
 
 ## 🙋 Suporte
 
-- **Issues**: [GitHub Issues](https://github.com/seu-usuario/marmix/issues)
-- **Discussões**: [GitHub Discussions](https://github.com/seu-usuario/marmix/discussions)
-- **Email**: suporte@marmix.com
+- **Issues**: [GitHub Issues](https://github.com/ManoelTrinCodex/MARMIX/issues)
+- **Discussões**: [GitHub Discussions](https://github.com/ManoelTrinCodex/MARMIX/discussions)
+- **Email**: fernandomfss10@gmail.com
+- **Telefone**: +55 74 93505-0160
+- **GitHub**: [ManoelTrinCodex](https://github.com/ManoelTrinCodex?tab=repositories)
+- **Projeto**: [MARMIX](https://github.com/ManoelTrinCodex/MARMIX)
 
 ---
 

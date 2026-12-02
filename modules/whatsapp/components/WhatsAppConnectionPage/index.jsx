@@ -18,6 +18,7 @@ import { toast } from 'react-hot-toast'
 import { ConnectionStatusBadge } from '../ConnectionStatusBadge'
 import { PhoneNumberForm } from '../PhoneNumberForm'
 import { useWhatsAppConnection } from '../../hooks/useWhatsAppConnection'
+import { DotLoader } from '@/components/ui/Loadings/DotLoader'
 
 const setupSteps = [
   'Cadastre o número que será usado no atendimento',
@@ -274,8 +275,8 @@ export function WhatsAppConnectionPage() {
       {/* Formulário de cadastro ao lado das etapas e notas de privacidade. */}
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
         {isLoading ? (
-          <div className="flex min-h-72 items-center justify-center rounded-3xl border border-gray-200 bg-white">
-            <FiRefreshCw className="h-6 w-6 animate-spin text-[#e87731]" />
+                  <div className="flex min-h-72 items-center justify-center">
+                    <DotLoader />
           </div>
         ) : (
           <PhoneNumberForm

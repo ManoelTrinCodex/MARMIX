@@ -99,7 +99,7 @@ export function AuthLayout({
 
       {/* Copyright */}
       <Paragraph
-        text={`© ${new Date().getFullYear()} Marmix. Todos os direitos reservados.`}
+              text="© 2025 Marmix. Todos os direitos reservados."
         className="text-[0.7rem] text-gray-500 font-medium mt-3"
       />
     </main>
