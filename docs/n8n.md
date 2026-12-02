@@ -26,7 +26,7 @@ O **n8n** (nodemation) é uma plataforma de automação de workflows **fair-code
 
 ## Fluxo Principal: Trin Agent (Atendimento IA)
 
-![Fluxo Trin Agent](/n8n-fluxo-trin-agent.png)
+![Fluxo Trin Agent](../public/n8n-fluxo-trin-agent.png)
 
 ### O que faz
 Este é o **workflow principal de atendimento automatizado**. Ele recebe mensagens do WhatsApp via webhook da Evolution API, processa com o agente IA (Gemini + fallback NVIDIA Nemotron) e envia a resposta de volta ao cliente.
@@ -806,7 +806,7 @@ AGENT_API_URL=http://host.docker.internal:3000/api/agente/atendimento
 
 ## Fluxo: Gerar Instância Evolution
 
-![Fluxo Gerar Instância Evolution](/n8n-fluxo-Gerar%20instancia%20evolution.png)
+![Fluxo Gerar Instância Evolution](../public/n8n-fluxo-Gerar%20instancia%20evolution.png)
 
 ### O que faz
 Workflow auxiliar para **provisionamento automático de instâncias WhatsApp** na Evolution API. Usado no onboarding de novos tenants (marmitarias) para criar a instância, gerar QR Code e configurar webhooks automaticamente.

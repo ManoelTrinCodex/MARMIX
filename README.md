@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Marmix Banner](/marmix.png)
+![Marmix Banner](public/marmix.png)
 
 **Sistema completo para marmitarias: catálogo, pedidos, WhatsApp automatizado com IA (Gemini + NVIDIA Nemotron fallback) e gestão multi-tenant**
 
@@ -272,7 +272,7 @@ npm run dev
 Configuração e gerenciamento da instância WhatsApp via Evolution API.
 
 <div align="center">
-  <img src="/whatsappConectionPage.png" alt="WhatsApp Connection Page" width="800" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+  <img src="public/whatsappConectionPage.png" alt="WhatsApp Connection Page" width="800" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
   <p><em>Tela de conexão WhatsApp - QR Code, status da instância, webhook configurado</em></p>
 </div>
 
@@ -280,7 +280,7 @@ Configuração e gerenciamento da instância WhatsApp via Evolution API.
 Gerenciamento visual do cardápio com drag-and-drop, categorias, imagens e ordem de exibição.
 
 <div align="center">
-  <img src="/CardapioPage.png" alt="Cardápio Marmitex Page" width="800" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+  <img src="public/CardapioPage.png" alt="Cardápio Marmitex Page" width="800" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
   <p><em>Tela do cardápio - lista de itens, filtros, formulário de cadastro, ordenação visual</em></p>
 </div>
 
